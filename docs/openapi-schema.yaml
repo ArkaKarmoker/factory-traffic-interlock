@@ -1,0 +1,516 @@
+openapi: 3.0.3
+info:
+  title: Factory Floor Traffic & Bay Interlock API
+  version: 1.0.0
+  description: CSI Smart Tech Industrial IoT Interlock System — Event-driven telemetry
+    ingestion, safety-verified signal scheduling, emergency preemption, manual override
+    arbitration, simulated PLC feedback, and immutable audit history.
+paths:
+  /api/controller/ack/:
+    post:
+      operationId: controller_ack_create
+      summary: Simulate PLC controller response (ACK, NACK, OFFLINE, DELAYED_ACK,
+        ONLINE)
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllerAck'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ControllerAck'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ControllerAck'
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/health/:
+    get:
+      operationId: health_check
+      summary: System health check (PostgreSQL + Redis)
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/junctions/:
+    get:
+      operationId: junctions_list
+      summary: List all configured factory junctions and live telemetry
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: junctions_create
+      summary: Create and initialize a new factory junction dynamically (e.g., Junction
+        B)
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJunction'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateJunction'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateJunction'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/junctions/{junction_id}/:
+    get:
+      operationId: junctions_retrieve
+      summary: Retrieve live state, queues, timers, and phase scores for a junction
+      parameters:
+      - in: path
+        name: junction_id
+        schema:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        required: true
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    delete:
+      operationId: junctions_delete
+      summary: Delete a configured junction (blocked if it is the last junction or
+        in EMERGENCY mode)
+      parameters:
+      - in: path
+        name: junction_id
+        schema:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        required: true
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/junctions/{junction_id}/commands/:
+    post:
+      operationId: junctions_commands_create
+      summary: Submit operator intent command (MANUAL_GREEN_REQUEST, RETURN_TO_AUTOMATIC,
+        RECOVER_DEGRADED)
+      parameters:
+      - in: path
+        name: junction_id
+        schema:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JunctionCommand'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/JunctionCommand'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/JunctionCommand'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/junctions/{junction_id}/history/:
+    get:
+      operationId: junctions_history_list
+      summary: Query immutable audit log with server-side filtering
+      parameters:
+      - in: query
+        name: direction
+        schema:
+          type: string
+      - in: query
+        name: event_type
+        schema:
+          type: string
+      - in: path
+        name: junction_id
+        schema:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+      - in: query
+        name: mode
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/telemetry/events/:
+    post:
+      operationId: telemetry_events_create
+      summary: Idempotent vehicle telemetry ingestion (VEHICLE_ARRIVED / VEHICLE_CLEARED)
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemetryEvent'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemetryEvent'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemetryEvent'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    AckTypeEnum:
+      enum:
+      - ACK
+      - NACK
+      - OFFLINE
+      - DELAYED_ACK
+      - ONLINE
+      type: string
+      description: |-
+        * `ACK` - ACK
+        * `NACK` - NACK
+        * `OFFLINE` - OFFLINE
+        * `DELAYED_ACK` - DELAYED_ACK
+        * `ONLINE` - ONLINE
+    AxisEnum:
+      enum:
+      - NS
+      - EW
+      type: string
+      description: |-
+        * `NS` - NS
+        * `EW` - EW
+    CommandTypeEnum:
+      enum:
+      - MANUAL_GREEN_REQUEST
+      - RETURN_TO_AUTOMATIC
+      - RECOVER_DEGRADED
+      - SET_CONTROLLER_SIM_MODE
+      type: string
+      description: |-
+        * `MANUAL_GREEN_REQUEST` - MANUAL_GREEN_REQUEST
+        * `RETURN_TO_AUTOMATIC` - RETURN_TO_AUTOMATIC
+        * `RECOVER_DEGRADED` - RECOVER_DEGRADED
+        * `SET_CONTROLLER_SIM_MODE` - SET_CONTROLLER_SIM_MODE
+    ControllerAck:
+      type: object
+      properties:
+        junction_id:
+          type: string
+          default: junction-a
+          maxLength: 64
+          pattern: ^[-a-zA-Z0-9_]+$
+        ack_type:
+          $ref: '#/components/schemas/AckTypeEnum'
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        command_id:
+          type: string
+          nullable: true
+          maxLength: 64
+        delay_seconds:
+          type: number
+          format: double
+          maximum: 30.0
+          minimum: 0.2
+          nullable: true
+        reported_signals:
+          type: object
+          additionalProperties:
+            enum:
+            - RED
+            - YELLOW
+            - GREEN
+            type: string
+            description: |-
+              * `RED` - RED
+              * `YELLOW` - YELLOW
+              * `GREEN` - GREEN
+          nullable: true
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
+    ControllerSimModeEnum:
+      enum:
+      - AUTO_ACK
+      - MANUAL_ACK
+      - OFFLINE
+      type: string
+      description: |-
+        * `AUTO_ACK` - AUTO_ACK
+        * `MANUAL_ACK` - MANUAL_ACK
+        * `OFFLINE` - OFFLINE
+    CreateJunction:
+      type: object
+      properties:
+        id:
+          type: string
+          maxLength: 64
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          default: ''
+          maxLength: 255
+        controller_sim_mode:
+          allOf:
+          - $ref: '#/components/schemas/ControllerSimModeEnum'
+          default: AUTO_ACK
+        yellow_seconds:
+          type: number
+          format: double
+          maximum: 30.0
+          minimum: 1.0
+          default: 5.0
+        all_red_seconds:
+          type: number
+          format: double
+          maximum: 30.0
+          minimum: 1.0
+          default: 2.0
+        min_green_seconds:
+          type: number
+          format: double
+          maximum: 60.0
+          minimum: 2.0
+          default: 6.0
+        ack_timeout_seconds:
+          type: number
+          format: double
+          maximum: 30.0
+          minimum: 1.0
+          default: 6.0
+        starvation_threshold_seconds:
+          type: number
+          format: double
+          maximum: 300.0
+          minimum: 5.0
+          default: 30.0
+      required:
+      - name
+    DirectionEnum:
+      enum:
+      - NORTH
+      - SOUTH
+      - EAST
+      - WEST
+      type: string
+      description: |-
+        * `NORTH` - NORTH
+        * `SOUTH` - SOUTH
+        * `EAST` - EAST
+        * `WEST` - WEST
+    EventTypeEnum:
+      enum:
+      - VEHICLE_ARRIVED
+      - VEHICLE_CLEARED
+      type: string
+      description: |-
+        * `VEHICLE_ARRIVED` - VEHICLE_ARRIVED
+        * `VEHICLE_CLEARED` - VEHICLE_CLEARED
+    JunctionCommand:
+      type: object
+      properties:
+        command_type:
+          $ref: '#/components/schemas/CommandTypeEnum'
+        direction:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DirectionEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        axis:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/AxisEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        duration_seconds:
+          type: number
+          format: double
+          maximum: 180.0
+          minimum: 5.0
+          nullable: true
+        sim_mode:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SimModeEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        operator_id:
+          type: string
+          default: operator-console
+          maxLength: 64
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - command_type
+    NullEnum:
+      enum:
+      - null
+    SimModeEnum:
+      enum:
+      - AUTO_ACK
+      - MANUAL_ACK
+      - OFFLINE
+      type: string
+      description: |-
+        * `AUTO_ACK` - AUTO_ACK
+        * `MANUAL_ACK` - MANUAL_ACK
+        * `OFFLINE` - OFFLINE
+    StatusEnum:
+      enum:
+      - ACK
+      - NACK
+      - OFFLINE
+      - DELAYED_ACK
+      - ONLINE
+      type: string
+      description: |-
+        * `ACK` - ACK
+        * `NACK` - NACK
+        * `OFFLINE` - OFFLINE
+        * `DELAYED_ACK` - DELAYED_ACK
+        * `ONLINE` - ONLINE
+    TelemetryEvent:
+      type: object
+      properties:
+        event_id:
+          type: string
+          maxLength: 128
+        junction_id:
+          type: string
+          default: junction-a
+          maxLength: 64
+          pattern: ^[-a-zA-Z0-9_]+$
+        direction:
+          $ref: '#/components/schemas/DirectionEnum'
+        event_type:
+          $ref: '#/components/schemas/EventTypeEnum'
+        vehicle_id:
+          type: string
+          maxLength: 100
+        vehicle_type:
+          $ref: '#/components/schemas/VehicleTypeEnum'
+        sequence_no:
+          type: integer
+          minimum: 1
+        timestamp:
+          type: string
+          format: date-time
+      required:
+      - direction
+      - event_id
+      - event_type
+      - sequence_no
+      - timestamp
+      - vehicle_id
+      - vehicle_type
+    VehicleTypeEnum:
+      enum:
+      - EMERGENCY
+      - TRUCK
+      - FORKLIFT
+      - EMPLOYEE_VEHICLE
+      type: string
+      description: |-
+        * `EMERGENCY` - EMERGENCY
+        * `TRUCK` - TRUCK
+        * `FORKLIFT` - FORKLIFT
+        * `EMPLOYEE_VEHICLE` - EMPLOYEE_VEHICLE

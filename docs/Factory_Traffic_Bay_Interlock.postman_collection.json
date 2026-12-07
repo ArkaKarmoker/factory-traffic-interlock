@@ -1,0 +1,260 @@
+{
+  "info": {
+    "_postman_id": "a94e53c1-84f2-4b11-9d2a-factory-interlock-v1",
+    "name": "Factory Floor Traffic & Bay Interlock API (CSI Smart Tech)",
+    "description": "Executable API Collection for the Factory Floor Traffic & Bay Interlock System.\n\nCovers:\n- Health & Multi-Junction Configuration\n- Idempotent & Out-of-Order Telemetry Ingestion\n- Emergency Preemption & Manual Override Arbitration\n- Physical PLC Controller ACK / DELAYED_ACK / NACK / OFFLINE Simulation\n- Filterable Immutable Safety Audit History",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "junction_id",
+      "value": "junction-a",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. System & Junction Management",
+      "item": [
+        {
+          "name": "Health Check (PostgreSQL + Redis)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Database connected', function () { pm.expect(pm.response.json().database).to.eql('connected'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/health"
+          }
+        },
+        {
+          "name": "List All Junctions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/junctions"
+          }
+        },
+        {
+          "name": "Get Single Junction Snapshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/junctions/{{junction_id}}"
+          }
+        },
+        {
+          "name": "Create New Junction (Junction B)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Junction B — West Packaging Corridor\",\n  \"description\": \"AGV & forklift bay interlock near Building 2\",\n  \"controller_sim_mode\": \"AUTO_ACK\",\n  \"yellow_seconds\": 5.0,\n  \"all_red_seconds\": 2.0\n}"
+            },
+            "url": "{{base_url}}/api/junctions"
+          }
+        },
+        {
+          "name": "Delete Junction (Junction B)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/junctions/junction-b-west-packaging-corridor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Telemetry Ingestion & Idempotency",
+      "item": [
+        {
+          "name": "Vehicle Arrived — TRUCK (NORTH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 200 OK', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"postman-evt-truck-north-001\",\n  \"junction_id\": \"{{junction_id}}\",\n  \"direction\": \"NORTH\",\n  \"event_type\": \"VEHICLE_ARRIVED\",\n  \"vehicle_id\": \"truck-bay-101\",\n  \"vehicle_type\": \"TRUCK\",\n  \"sequence_no\": 1,\n  \"timestamp\": \"2026-12-07T12:00:00Z\"\n}"
+            },
+            "url": "{{base_url}}/api/telemetry/events"
+          }
+        },
+        {
+          "name": "Replay Duplicate event_id (Idempotency Check)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Deduplicated safely', function () { pm.expect(pm.response.json().deduplicated).to.eql(true); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"postman-evt-truck-north-001\",\n  \"junction_id\": \"{{junction_id}}\",\n  \"direction\": \"NORTH\",\n  \"event_type\": \"VEHICLE_ARRIVED\",\n  \"vehicle_id\": \"truck-bay-101\",\n  \"vehicle_type\": \"TRUCK\",\n  \"sequence_no\": 1,\n  \"timestamp\": \"2026-12-07T12:00:00Z\"\n}"
+            },
+            "url": "{{base_url}}/api/telemetry/events"
+          }
+        },
+        {
+          "name": "Emergency Preemption Arrival (EAST)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"postman-evt-emg-east-001\",\n  \"junction_id\": \"{{junction_id}}\",\n  \"direction\": \"EAST\",\n  \"event_type\": \"VEHICLE_ARRIVED\",\n  \"vehicle_id\": \"fire-response-01\",\n  \"vehicle_type\": \"EMERGENCY\",\n  \"sequence_no\": 1,\n  \"timestamp\": \"2026-12-07T12:01:00Z\"\n}"
+            },
+            "url": "{{base_url}}/api/telemetry/events"
+          }
+        },
+        {
+          "name": "Emergency Vehicle Cleared (EAST)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"postman-evt-emg-east-002\",\n  \"junction_id\": \"{{junction_id}}\",\n  \"direction\": \"EAST\",\n  \"event_type\": \"VEHICLE_CLEARED\",\n  \"vehicle_id\": \"fire-response-01\",\n  \"vehicle_type\": \"EMERGENCY\",\n  \"sequence_no\": 2,\n  \"timestamp\": \"2026-12-07T12:01:20Z\"\n}"
+            },
+            "url": "{{base_url}}/api/telemetry/events"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Operator Commands & PLC Controller Simulation",
+      "item": [
+        {
+          "name": "Manual Override — Request GREEN (EAST)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"command_type\": \"MANUAL_GREEN_REQUEST\",\n  \"direction\": \"EAST\",\n  \"duration_seconds\": 60,\n  \"reason\": \"Oversized pallet convoy crossing East Bay\"\n}"
+            },
+            "url": "{{base_url}}/api/junctions/{{junction_id}}/commands"
+          }
+        },
+        {
+          "name": "Return to Automatic Mode",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"command_type\": \"RETURN_TO_AUTOMATIC\"\n}"
+            },
+            "url": "{{base_url}}/api/junctions/{{junction_id}}/commands"
+          }
+        },
+        {
+          "name": "Switch PLC Sim Mode to MANUAL_ACK",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"command_type\": \"SET_CONTROLLER_SIM_MODE\",\n  \"sim_mode\": \"MANUAL_ACK\"\n}"
+            },
+            "url": "{{base_url}}/api/junctions/{{junction_id}}/commands"
+          }
+        },
+        {
+          "name": "PLC Controller — Send ACK",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"junction_id\": \"{{junction_id}}\",\n  \"ack_type\": \"ACK\"\n}"
+            },
+            "url": "{{base_url}}/api/controller/ack"
+          }
+        },
+        {
+          "name": "PLC Controller — Simulate Non-Blocking DELAYED_ACK (2.5s)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"junction_id\": \"{{junction_id}}\",\n  \"ack_type\": \"DELAYED_ACK\",\n  \"delay_seconds\": 2.5\n}"
+            },
+            "url": "{{base_url}}/api/controller/ack"
+          }
+        },
+        {
+          "name": "PLC Controller — Simulate NACK (Trigger DEGRADED FAIL_SAFE)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"junction_id\": \"{{junction_id}}\",\n  \"ack_type\": \"NACK\",\n  \"reason\": \"Simulated signal relay contactor fault\"\n}"
+            },
+            "url": "{{base_url}}/api/controller/ack"
+          }
+        },
+        {
+          "name": "Recover Junction from DEGRADED FAIL_SAFE",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"command_type\": \"RECOVER_DEGRADED\"\n}"
+            },
+            "url": "{{base_url}}/api/junctions/{{junction_id}}/commands"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Immutable Safety Audit History",
+      "item": [
+        {
+          "name": "Get Audit Log (Filtered by Mode & Direction)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/junctions/{{junction_id}}/history?limit=50"
+          }
+        }
+      ]
+    }
+  ]
+}
