@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { API_BASE } from '../api/client';
 import type { JunctionSnapshot } from '../types/interlock';
 
 export type StreamConnectionState = 'sse_live' | 'polling_fallback' | 'offline';
@@ -19,7 +20,7 @@ export function useJunctionSse(
 
     const connect = () => {
       if (closed) return;
-      es = new EventSource(`/api/junctions/${encodeURIComponent(junctionId)}/stream`);
+      es = new EventSource(`${API_BASE}/api/junctions/${encodeURIComponent(junctionId)}/stream`);
 
       const handlePayload = (evt: MessageEvent) => {
         try {

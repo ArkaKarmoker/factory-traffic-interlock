@@ -1,0 +1,77 @@
+# Render Blueprint: PostgreSQL + Redis (Key Value) + Django API (with deadline ticker) + React static site
+# Change the service name below if "factory-interlock-api" is already taken on Render,
+# then use the same name in VITE_API_URL (https://<name>.onrender.com).
+
+databases:
+  - name: interlock-db
+    plan: free
+    databaseName: interlock_db
+    user: interlock_user
+
+services:
+  - type: keyvalue
+    name: interlock-redis
+    plan: free
+    ipAllowList: []
+
+  - type: web
+    name: factory-interlock-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    # Free plan has no Background Workers, so the 200ms deadline ticker runs beside gunicorn.
+    dockerCommand: >-
+      sh -c "python manage.py migrate --noinput &&
+      python manage.py seed_initial_data &&
+      (python manage.py run_interlock_ticker --interval-ms 200 &) &&
+      exec gunicorn config.asgi:application -k uvicorn_worker.UvicornWorker --workers 2 --bind 0.0.0.0:$PORT --timeout 120"
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: "*"
+      - key: CORS_ALLOW_ALL_ORIGINS
+        value: "true"
+      - key: DB_ENGINE
+        value: postgres
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: interlock-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: interlock-db
+          property: port
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: interlock-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: interlock-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: interlock-db
+          property: password
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: interlock-redis
+          property: connectionString
+      - key: PLC_AUTO_ACK_DELAY_MS
+        value: "350"
+
+  - type: web
+    name: factory-interlock-ui
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://factory-interlock-api.onrender.com

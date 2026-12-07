@@ -31,10 +31,16 @@ export class ApiRequestError extends Error {
   }
 }
 
+/**
+ * Backend base URL. Empty by default (same-origin via Nginx proxy in Docker Compose).
+ * Set `VITE_API_URL` at build time when the frontend is hosted separately (e.g. Render Static Site).
+ */
+export const API_BASE: string = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetch(`${API_BASE}${url}`, {
       ...init,
       headers: {
         'Content-Type': 'application/json',
