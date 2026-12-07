@@ -1,0 +1,99 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-interlock_db}
+      POSTGRES_USER: ${POSTGRES_USER:-interlock_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-interlock_pass}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-interlock_user} -d ${POSTGRES_DB:-interlock_db}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-csi-smart-tech-production-interlock-secret}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+      CORS_ALLOW_ALL_ORIGINS: ${CORS_ALLOW_ALL_ORIGINS:-true}
+      DB_ENGINE: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-interlock_db}
+      POSTGRES_USER: ${POSTGRES_USER:-interlock_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-interlock_pass}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      PLC_AUTO_ACK_DELAY_MS: ${PLC_AUTO_ACK_DELAY_MS:-350}
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py seed_initial_data &&
+             exec gunicorn config.asgi:application -k uvicorn_worker.UvicornWorker --workers 3 --bind 0.0.0.0:8000 --timeout 120"
+    ports:
+      - "${BACKEND_HOST_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-csi-smart-tech-production-interlock-secret}
+      DB_ENGINE: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-interlock_db}
+      POSTGRES_USER: ${POSTGRES_USER:-interlock_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-interlock_pass}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      PLC_AUTO_ACK_DELAY_MS: ${PLC_AUTO_ACK_DELAY_MS:-350}
+    command: ["python", "manage.py", "run_interlock_ticker", "--interval-ms", "200"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_HOST_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
